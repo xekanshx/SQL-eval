@@ -1,0 +1,92 @@
+# sql-env
+
+A Gymnasium-style RL environment for text-to-SQL, benchmarked on
+[Spider](https://yale-lily.github.io/spider).
+
+## Why this exists
+
+Reward here is *verifiable*: run the model's SQL, run the gold SQL, compare
+the result sets. No learned reward model, no human judgment — just
+execution. That makes it a clean target for RL (or just for benchmarking a
+model/prompt).
+
+## How it works
+
+```python
+from sql_env import SQLEnv
+
+env = SQLEnv(split="validation")       # Spider's dev set
+obs, info = env.reset(task_idx=0)      # obs = schema + question (text)
+print(obs)
+
+sql = "SELECT count(*) FROM singer"    # <- a policy (human, LLM, RL agent) produces this
+obs, reward, terminated, truncated, info = env.step(sql)
+print(reward, info["reason"])          # 1.0 "match" / 0.0 "mismatch" or "execution_error"
+```
+
+- One episode = one question. `step` always ends the episode
+  (`terminated=True`) — this is Spider's single-shot setting, not multi-turn.
+- `reward.py` compares result rows as a multiset (order-insensitive) unless
+  the gold query has an `ORDER BY`, matching how Spider/BIRD score execution
+  accuracy.
+- `executor.py` runs SQL against a read-only SQLite connection with a
+  wall-clock timeout and a row cap, since the SQL being executed is
+  model-generated and untrusted.
+- `data.py` downloads Spider's questions (`xlangai/spider` on HF) and the
+  per-question SQLite databases (`prem-research/spider` on HF) on first use,
+  caching databases under `data/databases/`.
+
+## Setup
+
+```
+pip install -r requirements.txt
+```
+
+First run needs network access to pull Spider's dataset and DB files from
+Hugging Face Hub (cached afterwards).
+
+## Running the benchmark
+
+```
+python -m sql_env.benchmark --policy gold --num-tasks 10   # sanity check: should be 100%
+python -m sql_env.benchmark --policy empty --num-tasks 10  # sanity check: should be ~0%
+python -m sql_env.benchmark --policy claude --num-tasks 20 # needs ANTHROPIC_API_KEY
+```
+
+Or from code, to compare policies on the exact same tasks:
+
+```python
+from sql_env.benchmark import run_benchmark, make_claude_policy
+from sql_env.env import SQLEnv
+
+env = SQLEnv(split="validation")
+result = run_benchmark(make_claude_policy(model="claude-sonnet-5-5"), env=env, num_tasks=50)
+print(result.summary())
+for ep in result.episodes:
+    if ep.reward == 0.0:
+        print(ep.task_idx, ep.db_id, ep.reason, ep.pred_error)
+```
+
+## Tests
+
+```
+pytest
+```
+
+All tests run offline against a tiny in-memory-style SQLite fixture (no
+Spider download needed) — they check the executor's sandboxing (blocked
+writes/DDL, timeouts, row caps), the reward function's matching rules, and
+the full `reset()`/`step()` episode loop.
+
+## Scope / what's not here yet
+
+This is single-turn, Spider-only, execution-accuracy-only. Natural next
+steps if the task grows:
+- **Multi-turn**: let the policy inspect the schema, run exploratory
+  queries, and submit a final answer across several `step()` calls, instead
+  of one shot.
+- **BIRD**: a harder benchmark (noisier schemas, requires external
+  knowledge hints). Would need a second loader in `data.py`.
+- **Partial credit / efficiency reward**: Spider/BIRD's "Valid Efficiency
+  Score" penalizes correct-but-slow queries — `executor.py` already reports
+  `elapsed_s`, so this is a small step from here.
