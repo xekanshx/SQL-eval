@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/databases/
+data/synthetic/
 .venv/
 checkpoints/
 .claude/

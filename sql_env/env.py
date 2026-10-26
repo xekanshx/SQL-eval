@@ -60,17 +60,24 @@ class SQLEnv:
         seed: int | None = None,
         timeout_s: float = DEFAULT_TIMEOUT_S,
         max_rows: int = DEFAULT_MAX_ROWS,
+        source=None,
     ) -> None:
+        """``source`` is any module/object exposing ``load_split(split)`` and
+        ``get_db_path(db_id)`` -- defaults to Spider (:mod:`sql_env.data`).
+        Pass :mod:`sql_env.synthetic` to run against the synthetic shop DB
+        instead.
+        """
         self.split = split
         self.timeout_s = timeout_s
         self.max_rows = max_rows
+        self.source = source or data
         self._rng = random.Random(seed)
         self._examples: list[data.SpiderExample] | None = None
         self._task: Task | None = None
 
     def _ensure_loaded(self) -> list[data.SpiderExample]:
         if self._examples is None:
-            self._examples = data.load_split(self.split)
+            self._examples = self.source.load_split(self.split)
         return self._examples
 
     @property
@@ -87,7 +94,7 @@ class SQLEnv:
         examples = self._ensure_loaded()
         idx = self._rng.randrange(len(examples)) if task_idx is None else task_idx
         ex = examples[idx]
-        db_path = str(data.get_db_path(ex.db_id))
+        db_path = str(self.source.get_db_path(ex.db_id))
 
         self._task = Task(db_id=ex.db_id, question=ex.question, gold_sql=ex.query, db_path=db_path)
         obs = self._observation()

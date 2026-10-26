@@ -67,6 +67,31 @@ for ep in result.episodes:
         print(ep.task_idx, ep.db_id, ep.reason, ep.pred_error)
 ```
 
+## Specializing on your own data
+
+Spider trains/evaluates for *generalization* across many schemas. If instead
+you want a model that answers questions about *one specific database* well
+(the way you'd actually deploy this), use the synthetic source:
+
+```
+python -m sql_env.train --source synthetic --num-examples 300 --max-steps 150
+python -m sql_env.benchmark --source synthetic --policy local --model Qwen/Qwen2.5-Coder-1.5B-Instruct --adapter checkpoints/grpo-sql
+```
+
+[sql_env/synthetic.py](sql_env/synthetic.py) builds a small toy-shop SQLite
+DB (customers, employees, products, orders, order_items) and generates
+~300 train / 60 validation (question, gold SQL) pairs from templates
+grounded in that DB's actual data -- counts, filters, joins, group-bys,
+aggregates, top-N. Every `SQLEnv`, `benchmark.py`, and `train.py` entry
+point that takes Spider also takes this via `source=sql_env.synthetic` (or
+`--source synthetic` on the CLI) since it implements the same
+`load_split`/`get_db_path` interface as `sql_env.data`.
+
+To point this at *your own* real database instead of the toy one: swap in
+your own `load_split`/`get_db_path` (even a hardcoded list of
+question/SQL pairs plus a path to your `.sqlite` file is enough), and
+everything else -- reward, training, benchmarking -- works unchanged.
+
 ## Training
 
 `sql_env/benchmark.py` only *evaluates* policies — including the Claude

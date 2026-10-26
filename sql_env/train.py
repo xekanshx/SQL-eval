@@ -21,16 +21,11 @@ import argparse
 from . import data
 from .env import schema_text
 from .executor import execute_query
+from .prompts import SYSTEM_PROMPT
 from .reward import compute_reward
 
-SYSTEM_PROMPT = (
-    "You are a SQLite expert. Given the schema and question, write a single "
-    "SQLite query that answers the question. Respond with ONLY the SQL query, "
-    "no explanation, no markdown code fences."
-)
 
-
-def build_dataset(split: str, num_examples: int | None = None):
+def build_dataset(split: str, num_examples: int | None = None, source=None):
     """Build an HF ``Dataset`` of chat-format prompts for GRPOTrainer.
 
     Columns: ``prompt`` (chat messages), ``db_id``, ``gold_sql``. The latter
@@ -38,16 +33,20 @@ def build_dataset(split: str, num_examples: int | None = None):
     columns straight through to the reward function (see
     ``sql_execution_reward`` below), which is how it knows which DB/gold
     query to score each completion against.
+
+    ``source`` defaults to Spider (:mod:`sql_env.data`); pass
+    :mod:`sql_env.synthetic` to train against the synthetic shop DB instead.
     """
     from datasets import Dataset
 
-    examples = data.load_split(split)
+    source = source or data
+    examples = source.load_split(split)
     if num_examples is not None:
         examples = examples[:num_examples]
 
     prompts, db_ids, gold_sqls = [], [], []
     for ex in examples:
-        db_path = str(data.get_db_path(ex.db_id))
+        db_path = str(source.get_db_path(ex.db_id))
         observation = (
             f"-- Database schema ({ex.db_id})\n{schema_text(db_path)}\n\n"
             f"-- Question\n{ex.question}"
@@ -77,20 +76,32 @@ def _extract_sql(completion) -> str:
     return text.strip()
 
 
-def sql_execution_reward(prompts, completions, db_id, gold_sql, **kwargs) -> list[float]:
-    """GRPOTrainer reward function: execution-match reward, one call per
-    rollout batch. Signature matches what TRL calls with -- see
-    ``GRPOTrainer._calculate_rewards`` for exactly what it passes.
+def make_sql_execution_reward(source=None):
+    """Build a GRPOTrainer reward function bound to ``source`` (defaults to
+    Spider). Signature matches what TRL calls with -- see
+    ``GRPOTrainer._calculate_rewards`` for exactly what it passes; dataset
+    columns other than prompt/completion (here ``db_id``, ``gold_sql``) are
+    forwarded automatically.
     """
-    rewards = []
-    for completion, db, gold in zip(completions, db_id, gold_sql):
-        sql = _extract_sql(completion)
-        db_path = str(data.get_db_path(db))
-        pred_result = execute_query(db_path, sql)
-        gold_result = execute_query(db_path, gold)
-        reward, _ = compute_reward(pred_result, gold_result, gold)
-        rewards.append(reward)
-    return rewards
+    source = source or data
+
+    def reward(prompts, completions, db_id, gold_sql, **kwargs) -> list[float]:
+        rewards = []
+        for completion, db, gold in zip(completions, db_id, gold_sql):
+            sql = _extract_sql(completion)
+            db_path = str(source.get_db_path(db))
+            pred_result = execute_query(db_path, sql)
+            gold_result = execute_query(db_path, gold)
+            reward_value, _ = compute_reward(pred_result, gold_result, gold)
+            rewards.append(reward_value)
+        return rewards
+
+    return reward
+
+
+# Default reward function (against Spider). train() builds its own bound to
+# whichever --source was requested; this module-level one is for direct use/testing.
+sql_execution_reward = make_sql_execution_reward()
 
 
 def train(
@@ -105,10 +116,15 @@ def train(
     output_dir: str = "checkpoints/grpo-sql",
     use_lora: bool = True,
     logging_steps: int = 1,
+    source=None,
 ) -> None:
+    """``source`` defaults to Spider; pass :mod:`sql_env.synthetic` to train
+    against the synthetic shop DB instead (see ``--source synthetic`` on the CLI).
+    """
     from trl import GRPOConfig, GRPOTrainer
 
-    train_dataset = build_dataset(split, num_examples)
+    train_dataset = build_dataset(split, num_examples, source=source)
+    reward_fn = make_sql_execution_reward(source)
 
     peft_config = None
     if use_lora:
@@ -141,7 +157,7 @@ def train(
 
     trainer = GRPOTrainer(
         model=model,
-        reward_funcs=sql_execution_reward,
+        reward_funcs=reward_fn,
         args=args,
         train_dataset=train_dataset,
         peft_config=peft_config,
@@ -163,7 +179,12 @@ if __name__ == "__main__":
     parser.add_argument("--learning-rate", type=float, default=1e-5)
     parser.add_argument("--output-dir", default="checkpoints/grpo-sql")
     parser.add_argument("--no-lora", action="store_true")
+    parser.add_argument("--source", choices=["spider", "synthetic"], default="spider")
     args = parser.parse_args()
+
+    source_module = None
+    if args.source == "synthetic":
+        from . import synthetic as source_module
 
     train(
         model=args.model,
@@ -176,4 +197,5 @@ if __name__ == "__main__":
         learning_rate=args.learning_rate,
         output_dir=args.output_dir,
         use_lora=not args.no_lora,
+        source=source_module,
     )

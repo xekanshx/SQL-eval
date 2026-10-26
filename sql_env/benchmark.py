@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
 from .env import SQLEnv
+from .prompts import SYSTEM_PROMPT
 
 Policy = Callable[[str], str]
 
@@ -103,9 +104,7 @@ def make_gold_cheating_policy(env: SQLEnv) -> Policy:
     return policy
 
 
-PROMPT_TEMPLATE = """You are a SQLite expert. Given the schema and question below, \
-write a single SQLite query that answers the question.
-Respond with ONLY the SQL query, no explanation, no markdown code fences.
+PROMPT_TEMPLATE = SYSTEM_PROMPT + """
 
 {observation}
 
@@ -145,20 +144,71 @@ def _strip_code_fence(text: str) -> str:
     return text.strip()
 
 
+def make_local_model_policy(
+    model_name_or_path: str,
+    adapter_path: str | None = None,
+    max_new_tokens: int = 128,
+) -> Policy:
+    """A policy backed by a local/HF causal LM -- the base model
+    (``adapter_path=None``) or a LoRA checkpoint produced by ``train.py``
+    layered on top of its base model. This is how you measure what training
+    actually changed: run this twice (once per weights) with the same env.
+    """
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(model_name_or_path)
+    model = AutoModelForCausalLM.from_pretrained(model_name_or_path, dtype=torch.bfloat16, device_map="auto")
+    if adapter_path is not None:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, adapter_path)
+    model.eval()
+
+    def policy(observation: str) -> str:
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": observation},
+        ]
+        inputs = tokenizer.apply_chat_template(
+            messages, add_generation_prompt=True, return_tensors="pt", return_dict=True
+        ).to(model.device)
+        with torch.no_grad():
+            out = model.generate(
+                **inputs,
+                max_new_tokens=max_new_tokens,
+                do_sample=False,
+                pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
+            )
+        new_tokens = out[0, inputs["input_ids"].shape[1]:]
+        text = tokenizer.decode(new_tokens, skip_special_tokens=True)
+        return _strip_code_fence(text.strip())
+
+    return policy
+
+
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Benchmark a SQL policy on Spider's dev set.")
-    parser.add_argument("--policy", choices=["gold", "empty", "claude"], default="gold")
+    parser = argparse.ArgumentParser(description="Benchmark a SQL policy on a dev set.")
+    parser.add_argument("--policy", choices=["gold", "empty", "claude", "local"], default="gold")
     parser.add_argument("--num-tasks", type=int, default=20)
-    parser.add_argument("--model", default="claude-sonnet-5-5")
+    parser.add_argument("--model", default="claude-sonnet-5-5", help="Claude model id, or local/HF model path for --policy local")
+    parser.add_argument("--adapter", default=None, help="LoRA checkpoint dir (--policy local only); omit to benchmark the base model")
+    parser.add_argument("--source", choices=["spider", "synthetic"], default="spider")
     args = parser.parse_args()
 
-    env = SQLEnv(split="validation")
+    source_module = None
+    if args.source == "synthetic":
+        from . import synthetic as source_module
+
+    env = SQLEnv(split="validation", source=source_module)
     if args.policy == "gold":
         policy = make_gold_cheating_policy(env)
     elif args.policy == "empty":
         policy = empty_policy
+    elif args.policy == "local":
+        policy = make_local_model_policy(args.model, adapter_path=args.adapter)
     else:
         policy = make_claude_policy(model=args.model)
 
