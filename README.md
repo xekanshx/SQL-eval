@@ -67,6 +67,27 @@ for ep in result.episodes:
         print(ep.task_idx, ep.db_id, ep.reason, ep.pred_error)
 ```
 
+## Training
+
+`sql_env/benchmark.py` only *evaluates* policies — including the Claude
+baseline, since you can't backprop through a closed-weight API. To actually
+train, `sql_env/train.py` fine-tunes an open-weight model with
+[GRPO](https://huggingface.co/papers/2402.03300) (via `trl.GRPOTrainer`),
+using the exact same `compute_reward` the env/benchmark use as the RL
+signal — so training progress and benchmark accuracy are directly
+comparable.
+
+```
+python -m sql_env.train --num-examples 200 --max-steps 60
+```
+
+Defaults to `Qwen/Qwen2.5-Coder-1.5B-Instruct` with LoRA (`--no-lora` for a
+full fine-tune, if you have the VRAM). Needs a GPU; verified working on an
+RTX 5060 Ti (16GB) with a smaller model (`Qwen2.5-Coder-0.5B-Instruct`) as a
+smoke test. Checkpoints land in `checkpoints/<run>/` (gitignored). After
+training, point `benchmark.py` at the saved checkpoint path instead of a
+base model name to see the accuracy change.
+
 ## Tests
 
 ```
