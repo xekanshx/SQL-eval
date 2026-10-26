@@ -92,6 +92,45 @@ your own `load_split`/`get_db_path` (even a hardcoded list of
 question/SQL pairs plus a path to your `.sqlite` file is enough), and
 everything else -- reward, training, benchmarking -- works unchanged.
 
+### Results from one training run
+
+`Qwen2.5-Coder-1.5B-Instruct` + LoRA, 150 GRPO steps, 300 synthetic
+examples, ~7 minutes on an RTX 5060 Ti:
+
+| | execution accuracy on the 60-example validation set |
+|---|---|
+| base model (no training) | 93.3% |
+| after GRPO training | 96.7% |
+
+Code-tuned models are already fairly good at basic SQL, so the base model
+isn't starting from zero -- there's a ceiling effect, not a 50-point jump
+to expect. Also note train/validation here are different random draws
+from the *same* template pool (documented in `synthetic.py`), so this
+measures "did it get better on this DB's question patterns," not provable
+generalization to arbitrary phrasing. That said, spot-checking with
+phrasings that don't match any training template (e.g. "Which city has
+the most customers?") still produced correct SQL -- see `ask.py` below.
+
+### Ask it questions
+
+```
+python -m sql_env.ask --adapter checkpoints/grpo-shop
+```
+
+```
+> How many customers are there?
+SQL:  SELECT count(*) FROM customers
+  count(*)
+  18
+
+> Which city has the most customers?
+SQL:  SELECT city FROM customers GROUP BY city ORDER BY COUNT(*) DESC LIMIT 1
+  city
+  Seattle
+```
+
+Omit `--adapter` to talk to the base (untrained) model instead, for comparison.
+
 ## Training
 
 `sql_env/benchmark.py` only *evaluates* policies — including the Claude
