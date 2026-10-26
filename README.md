@@ -131,6 +131,19 @@ SQL:  SELECT city FROM customers GROUP BY city ORDER BY COUNT(*) DESC LIMIT 1
 
 Omit `--adapter` to talk to the base (untrained) model instead, for comparison.
 
+### Or a web UI
+
+```
+python -m sql_env.server --adapter checkpoints/grpo-shop
+```
+
+Then open **http://127.0.0.1:8000**. [sql_env/server.py](sql_env/server.py)
+is a small FastAPI app that loads the model once and serves
+[web/index.html](web/index.html) (plain HTML/JS, no build step) plus one
+JSON endpoint (`POST /api/ask`). It's meant as a quick local UI to try the
+model, not a deployment -- no auth, single in-process model, same scope as
+`ask.py`. Omit `--adapter` to try the base model instead.
+
 ## Training
 
 `sql_env/benchmark.py` only *evaluates* policies — including the Claude
