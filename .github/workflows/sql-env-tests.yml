@@ -2,15 +2,15 @@ name: sql-env tests
 
 on:
   push:
-    paths: ["sql_env/**", "tests/**", ".github/workflows/sql-env-tests.yml"]
+    paths: ["sql_env/**", "tests/**", "pyproject.toml", ".github/workflows/sql-env-tests.yml"]
   pull_request:
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       # CPU-only: the env, reward, analysis, stats and eval loop are tested
