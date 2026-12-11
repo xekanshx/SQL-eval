@@ -58,3 +58,32 @@ def compute_reward(
         "pred_row_count": len(pred_result.rows),
         "gold_row_count": len(gold_result.rows),
     }
+
+
+# Partial credit given by the shaped reward to SQL that executes but returns
+# the wrong rows. Deliberately small: it must never compete with a match (1.0),
+# only break ties between "valid but wrong" and "doesn't even run".
+EXECUTES_BONUS = 0.1
+
+
+def shaped_reward(
+    pred_result: ExecutionResult,
+    gold_result: ExecutionResult,
+    gold_sql: str,
+) -> tuple[float, dict]:
+    """Like :func:`compute_reward`, plus ``EXECUTES_BONUS`` for SQL that runs
+    but mismatches. Used only as a *training* ablation (``train.py --reward
+    shaped``); every eval still reports plain execution accuracy, so the two
+    training signals are compared on the same yardstick.
+
+    Rationale: with a binary reward, a GRPO group whose samples are all wrong
+    has zero variance -> zero advantage -> no gradient. The bonus gives the
+    policy a signal to move away from syntax/schema errors even on questions
+    it can't yet solve. Risk (and why the bonus is small): it also rewards
+    "safe" valid-but-wrong queries, a mild form of reward hacking that the
+    eval's failure taxonomy can detect (fewer exec errors, more wrong_values).
+    """
+    reward, info = compute_reward(pred_result, gold_result, gold_sql)
+    if info["reason"] == "mismatch":
+        return EXECUTES_BONUS, info
+    return reward, info

@@ -1,7 +1,7 @@
 [project]
 name = "sql-env"
 version = "0.1.0"
-description = "A Gymnasium-style RL environment for text-to-SQL, benchmarked on Spider."
+description = "RL environment, GRPO training and a statistically rigorous eval suite for text-to-SQL."
 requires-python = ">=3.10"
 
 [tool.pytest.ini_options]

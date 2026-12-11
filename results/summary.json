@@ -1,0 +1,104 @@
+{
+  "qwen0.5b": {
+    "shop_heldout": {
+      "n": 50,
+      "greedy_acc": 0.42,
+      "multiturn_acc": 0.44
+    },
+    "shop_val": {
+      "n": 60,
+      "greedy_acc": 0.65,
+      "multiturn_acc": 0.65
+    },
+    "spider_dev": {
+      "n": 1034,
+      "greedy_acc": 0.45454545454545453,
+      "multiturn_acc": 0.4564796905222437
+    }
+  },
+  "qwen0.5b-grpo-binary": {
+    "shop_heldout": {
+      "n": 50,
+      "greedy_acc": 0.64,
+      "multiturn_acc": 0.66
+    },
+    "shop_val": {
+      "n": 60,
+      "greedy_acc": 0.9166666666666666,
+      "multiturn_acc": 0.9166666666666666
+    },
+    "spider_dev": {
+      "n": 1034,
+      "greedy_acc": 0.49806576402321084,
+      "multiturn_acc": 0.4990328820116054
+    }
+  },
+  "qwen0.5b-grpo-shaped": {
+    "shop_heldout": {
+      "n": 50,
+      "greedy_acc": 0.62,
+      "multiturn_acc": 0.64
+    },
+    "shop_val": {
+      "n": 60,
+      "greedy_acc": 0.9333333333333333,
+      "multiturn_acc": 0.9333333333333333
+    },
+    "spider_dev": {
+      "n": 1034,
+      "greedy_acc": 0.4961315280464217,
+      "multiturn_acc": 0.49709864603481624
+    }
+  },
+  "qwen1.5b": {
+    "shop_heldout": {
+      "n": 50,
+      "greedy_acc": 0.66,
+      "multiturn_acc": 0.72
+    },
+    "shop_val": {
+      "n": 60,
+      "greedy_acc": 0.9166666666666666,
+      "multiturn_acc": 0.9166666666666666
+    },
+    "spider_dev": {
+      "n": 1034,
+      "greedy_acc": 0.5870406189555126,
+      "multiturn_acc": 0.6112185686653772
+    }
+  },
+  "qwen1.5b-grpo-shop": {
+    "shop_heldout": {
+      "n": 50,
+      "greedy_acc": 0.7,
+      "multiturn_acc": 0.76
+    },
+    "shop_val": {
+      "n": 60,
+      "greedy_acc": 0.95,
+      "multiturn_acc": 0.95
+    },
+    "spider_dev": {
+      "n": 1034,
+      "greedy_acc": 0.5986460348162476,
+      "multiturn_acc": 0.6160541586073501
+    }
+  },
+  "qwen3b": {
+    "shop_heldout": {
+      "n": 50,
+      "greedy_acc": 0.82,
+      "multiturn_acc": 0.82
+    },
+    "shop_val": {
+      "n": 60,
+      "greedy_acc": 0.8333333333333334,
+      "multiturn_acc": 0.8333333333333334
+    },
+    "spider_dev": {
+      "n": 1034,
+      "greedy_acc": 0.6305609284332688,
+      "multiturn_acc": 0.6508704061895552
+    }
+  }
+}

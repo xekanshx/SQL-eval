@@ -6,3 +6,4 @@ data/synthetic/
 .venv/
 checkpoints/
 .claude/
+results/logs/

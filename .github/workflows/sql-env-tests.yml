@@ -1,0 +1,21 @@
+name: sql-env tests
+
+on:
+  push:
+    paths: ["sql_env/**", "tests/**", ".github/workflows/sql-env-tests.yml"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # CPU-only: the env, reward, analysis, stats and eval loop are tested
+      # with a scripted fake model, so no torch/GPU is needed in CI.
+      - run: pip install pytest datasets
+      - run: >
+          pytest -q tests/test_evals_toolkit.py tests/test_env.py tests/test_executor.py
+          tests/test_reward.py tests/test_benchmark.py tests/test_synthetic.py tests/test_train.py

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from . import data
 from .executor import DEFAULT_MAX_ROWS, DEFAULT_TIMEOUT_S, execute_query
+from .analysis import diagnose
 from .reward import compute_reward
 
 
@@ -124,11 +125,13 @@ class SQLEnv:
         pred_result = execute_query(task.db_path, sql, self.timeout_s, self.max_rows)
         gold_result = execute_query(task.db_path, task.gold_sql, self.timeout_s, self.max_rows)
         reward, reward_info = compute_reward(pred_result, gold_result, task.gold_sql)
+        _, failure = diagnose(sql, pred_result, gold_result, task.gold_sql)
 
         info = {
             "db_id": task.db_id,
             "gold_sql": task.gold_sql,
             "pred_error": pred_result.error,
+            "failure": failure,
             **reward_info,
         }
         return self._observation(), reward, True, False, info

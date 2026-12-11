@@ -22,7 +22,7 @@ from . import data
 from .env import schema_text
 from .executor import execute_query
 from .prompts import SYSTEM_PROMPT
-from .reward import compute_reward
+from .reward import compute_reward, shaped_reward
 
 
 def build_dataset(split: str, num_examples: int | None = None, source=None):
@@ -76,7 +76,7 @@ def _extract_sql(completion) -> str:
     return text.strip()
 
 
-def make_sql_execution_reward(source=None):
+def make_sql_execution_reward(source=None, kind: str = "binary"):
     """Build a GRPOTrainer reward function bound to ``source`` (defaults to
     Spider). Signature matches what TRL calls with -- see
     ``GRPOTrainer._calculate_rewards`` for exactly what it passes; dataset
@@ -84,6 +84,7 @@ def make_sql_execution_reward(source=None):
     forwarded automatically.
     """
     source = source or data
+    reward_impl = {"binary": compute_reward, "shaped": shaped_reward}[kind]
 
     def reward(prompts, completions, db_id, gold_sql, **kwargs) -> list[float]:
         rewards = []
@@ -92,7 +93,7 @@ def make_sql_execution_reward(source=None):
             db_path = str(source.get_db_path(db))
             pred_result = execute_query(db_path, sql)
             gold_result = execute_query(db_path, gold)
-            reward_value, _ = compute_reward(pred_result, gold_result, gold)
+            reward_value, _ = reward_impl(pred_result, gold_result, gold)
             rewards.append(reward_value)
         return rewards
 
@@ -117,6 +118,8 @@ def train(
     use_lora: bool = True,
     logging_steps: int = 1,
     source=None,
+    reward_kind: str = "binary",
+    seed: int = 42,
 ) -> None:
     """``source`` defaults to Spider; pass :mod:`sql_env.synthetic` to train
     against the synthetic shop DB instead (see ``--source synthetic`` on the CLI).
@@ -124,7 +127,7 @@ def train(
     from trl import GRPOConfig, GRPOTrainer
 
     train_dataset = build_dataset(split, num_examples, source=source)
-    reward_fn = make_sql_execution_reward(source)
+    reward_fn = make_sql_execution_reward(source, kind=reward_kind)
 
     peft_config = None
     if use_lora:
@@ -150,6 +153,7 @@ def train(
         bf16=True,
         gradient_checkpointing=not use_lora,  # LoRA + grad checkpointing can be finicky together
         report_to="none",
+        seed=seed,
     )
     if max_steps is not None:
         config_kwargs["max_steps"] = max_steps
@@ -180,6 +184,8 @@ if __name__ == "__main__":
     parser.add_argument("--output-dir", default="checkpoints/grpo-sql")
     parser.add_argument("--no-lora", action="store_true")
     parser.add_argument("--source", choices=["spider", "synthetic"], default="spider")
+    parser.add_argument("--reward", choices=["binary", "shaped"], default="binary")
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
     source_module = None
@@ -198,4 +204,6 @@ if __name__ == "__main__":
         output_dir=args.output_dir,
         use_lora=not args.no_lora,
         source=source_module,
+        reward_kind=args.reward,
+        seed=args.seed,
     )
